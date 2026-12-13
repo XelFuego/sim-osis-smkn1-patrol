@@ -124,6 +124,7 @@ export interface BlogPost {
   category: string;
   excerpt: string;
   content: string;
+  image_url?: string;
   author_name: string;
   author_role: string;
   is_published: boolean;

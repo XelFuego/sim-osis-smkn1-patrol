@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
+const inter = Inter({ subsets: ["latin"] });
+
 export const metadata: Metadata = {
-  title: "SIM-OSIS SMK Negeri 1 Patrol | Portal Resmi & Manajemen Kegiatan",
+  title: "SIM-OSIS SMK Negeri 1 Patrol",
   description:
-    "Sistem Informasi Manajemen OSIS SMK Negeri 1 Patrol — Portal berita kegiatan, program kerja, arsip administrasi, dan transparansi kepengurusan.",
+    "Sistem Informasi Manajemen, Blog Kegiatan, Kesekretariatan, dan Portal Aspirasi OSIS SMK Negeri 1 Patrol",
   icons: {
     icon: "/logo-osis.png",
-    apple: "/logo-osis.png",
   },
 };
 
@@ -17,8 +19,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className="antialiased selection:bg-blue-600 selection:text-white">
+    <html lang="id" className="scroll-smooth">
+      <body
+        className={`${inter.className} antialiased bg-[#fbf9f4] text-[#231f20]`}
+      >
         {children}
       </body>
     </html>
