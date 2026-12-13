@@ -216,15 +216,13 @@ export default function DashboardPage() {
   };
 
   const handleExportCSV = () => {
-    const header = "Tanggal,Jenis,Proker,Keterangan,Nominal,Nota
-";
+    const header = "Tanggal,Jenis,Proker,Keterangan,Nominal,Nota\n";
     const rows = filteredTx
       .map(
         (t) =>
           `${t.date},${t.type === "income" ? "Pemasukan" : "Pengeluaran"},"${t.proker}","${t.description}",${t.amount},${t.has_receipt ? "Ada" : "Belum"}`
       )
-      .join("
-");
+      .join("\n");
     const blob = new Blob([header + rows], {
       type: "text/csv;charset=utf-8;",
     });
