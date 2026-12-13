@@ -69,10 +69,62 @@ import {
   saveToStorage,
   getDeletedIds,
   markIdDeleted,
+  unmarkIdDeleted,
   mergeRemoteWithLocal,
 } from "@/lib/storage";
 
 const SESSION_STORAGE_KEY = "sim_osis_staff_session_v3";
+
+function normalizeAccountRole(role?: string): StaffRole {
+  const r = (role || "").trim().toLowerCase();
+  if (
+    r === "admin_web" ||
+    r === "admin web" ||
+    r === "admin website" ||
+    r === "admin"
+  ) {
+    return "admin_web";
+  }
+  if (r === "pembina") return "pembina";
+  if (r === "ketua" || r === "wakil") return "ketua";
+  if (r === "sekretaris") return "sekretaris";
+  if (r === "bendahara") return "bendahara";
+  return "anggota";
+}
+
+function mergeStaffAccounts(
+  remoteItems: StaffAccount[],
+  localItems: StaffAccount[],
+  deletedIds: Set<string>
+): StaffAccount[] {
+  const cleanRemote = remoteItems
+    .filter((item) => !deletedIds.has(item.id))
+    .map((item) => ({
+      ...item,
+      role: normalizeAccountRole(item.role),
+      is_active: item.is_active !== false,
+    }));
+
+  const remoteUsernames = new Set(
+    cleanRemote.map((item) => item.username.trim().toLowerCase())
+  );
+  const remoteIds = new Set(cleanRemote.map((item) => item.id));
+
+  const unsyncedLocal = localItems
+    .filter(
+      (item) =>
+        !deletedIds.has(item.id) &&
+        !remoteIds.has(item.id) &&
+        !remoteUsernames.has(item.username.trim().toLowerCase())
+    )
+    .map((item) => ({
+      ...item,
+      role: normalizeAccountRole(item.role),
+      is_active: item.is_active !== false,
+    }));
+
+  return [...unsyncedLocal, ...cleanRemote];
+}
 
 // Helper kompresi foto agar ukuran ringan & aman disimpan di localStorage / Supabase
 function compressImageFile(file: File, maxWidth = 1200, quality = 0.82): Promise<string> {
@@ -270,7 +322,13 @@ export default function DashboardPage() {
     const savedAccounts = loadFromStorage<StaffAccount[]>(
       STORAGE_KEYS.staffAccounts,
       INITIAL_STAFF_ACCOUNTS
-    ).filter((a) => !deleted.has(a.id));
+    )
+      .filter((a) => !deleted.has(a.id))
+      .map((a) => ({
+        ...a,
+        role: normalizeAccountRole(a.role),
+        is_active: a.is_active !== false,
+      }));
     setStaffAccounts(savedAccounts);
 
     const savedPeriods = loadFromStorage<Period[]>(
@@ -381,8 +439,7 @@ export default function DashboardPage() {
       ] = await Promise.all([
         supabase
           .from("staff_accounts")
-          .select("*")
-          .order("created_at", { ascending: true }),
+          .select("*"),
         supabase
           .from("periods")
           .select("*")
@@ -430,11 +487,10 @@ export default function DashboardPage() {
           STORAGE_KEYS.staffAccounts,
           INITIAL_STAFF_ACCOUNTS
         );
-        const merged = mergeRemoteWithLocal(
+        const merged = mergeStaffAccounts(
           resAccounts.data as StaffAccount[],
           localAccs,
-          deleted,
-          ["acc-"]
+          deleted
         );
         setStaffAccounts(merged);
         saveToStorage(STORAGE_KEYS.staffAccounts, merged);
@@ -1459,8 +1515,21 @@ export default function DashboardPage() {
     )
       return;
 
+    const normalizedUsername = newAccUsername
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ".");
+
+    const activeDuplicate = staffAccounts.some(
+      (a) => a.username.trim().toLowerCase() === normalizedUsername
+    );
+    if (activeDuplicate) {
+      notify("Gagal membuat akun: Username sudah dipakai oleh akun terdaftar.");
+      return;
+    }
+
     const payload = {
-      username: newAccUsername.trim().toLowerCase().replace(/\s+/g, "."),
+      username: normalizedUsername,
       password: newAccPassword.trim(),
       full_name: newAccFullName.trim(),
       role: newAccRole,
@@ -1470,24 +1539,56 @@ export default function DashboardPage() {
     };
 
     let createdAcc: StaffAccount = { id: `acc-${Date.now()}`, ...payload };
+    let usedLocalFallback = false;
 
     if (isSupabaseConfigured && supabase) {
+      // Bersihkan sisa baris akun lama dengan username sama jika sebelumnya pernah dihapus
+      await supabase
+        .from("staff_accounts")
+        .delete()
+        .ilike("username", normalizedUsername);
+
       const { data, error } = await supabase
         .from("staff_accounts")
         .insert([payload])
         .select()
         .single();
-      if (error) {
-        notify("Gagal membuat akun: Username mungkin sudah dipakai.");
-        return;
-      }
-      if (data) {
-        createdAcc = data as StaffAccount;
+
+      if (!error && data) {
+        createdAcc = {
+          ...(data as StaffAccount),
+          role: normalizeAccountRole((data as StaffAccount).role),
+          is_active: (data as StaffAccount).is_active !== false,
+        };
+      } else {
+        // Fallback upsert jika baris lama di Supabase tertahan policy DELETE
+        const { data: upsertedData, error: upsertError } = await supabase
+          .from("staff_accounts")
+          .upsert([payload], { onConflict: "username" })
+          .select()
+          .single();
+
+        if (!upsertError && upsertedData) {
+          createdAcc = {
+            ...(upsertedData as StaffAccount),
+            role: normalizeAccountRole((upsertedData as StaffAccount).role),
+            is_active: (upsertedData as StaffAccount).is_active !== false,
+          };
+        } else {
+          usedLocalFallback = true;
+        }
       }
     }
 
+    unmarkIdDeleted(createdAcc.id);
+
     setStaffAccounts((prev) => {
-      const next = [...prev, createdAcc];
+      const filtered = prev.filter(
+        (a) =>
+          a.id !== createdAcc.id &&
+          a.username.trim().toLowerCase() !== normalizedUsername
+      );
+      const next = [...filtered, createdAcc];
       saveToStorage(STORAGE_KEYS.staffAccounts, next);
       return next;
     });
@@ -1497,7 +1598,9 @@ export default function DashboardPage() {
     setNewAccUsername("");
     setNewAccPassword("");
     notify(
-      "Akun pengurus baru berhasil dibuat! Klik Salin Akses untuk dibagikan."
+      usedLocalFallback
+        ? "Akun dibuat secara lokal (cek RLS Supabase agar ikut sinkron)."
+        : "Akun pengurus baru berhasil dibuat! Klik Salin Akses untuk dibagikan."
     );
   };
 
@@ -1543,12 +1646,22 @@ export default function DashboardPage() {
 
     markIdDeleted(acc.id);
     setStaffAccounts((prev) => {
-      const next = prev.filter((a) => a.id !== acc.id);
+      const next = prev.filter(
+        (a) =>
+          a.id !== acc.id &&
+          a.username.trim().toLowerCase() !== acc.username.trim().toLowerCase()
+      );
       saveToStorage(STORAGE_KEYS.staffAccounts, next);
       return next;
     });
-    if (isSupabaseConfigured && supabase && !acc.id.startsWith("acc-")) {
-      await supabase.from("staff_accounts").delete().eq("id", acc.id);
+    if (isSupabaseConfigured && supabase) {
+      if (!acc.id.startsWith("acc-")) {
+        await supabase.from("staff_accounts").delete().eq("id", acc.id);
+      }
+      await supabase
+        .from("staff_accounts")
+        .delete()
+        .ilike("username", acc.username.trim());
     }
     notify(`Akun ${acc.full_name} dihapus permanen.`);
   };
@@ -1575,7 +1688,7 @@ export default function DashboardPage() {
   // LOGIN GATEWAY (Jika belum login, tidak bisa akses Dashboard)
   if (!currentUser) {
     const adminContacts = staffAccounts.filter(
-      (a) => a.role === "admin_web" && a.is_active
+      (a) => normalizeAccountRole(a.role) === "admin_web" && a.is_active !== false
     );
 
     const handleCopyForgotTemplate = () => {

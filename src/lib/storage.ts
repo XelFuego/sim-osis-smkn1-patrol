@@ -45,6 +45,14 @@ export function markIdDeleted(id: string): void {
   saveToStorage(STORAGE_KEYS.deletedIds, Array.from(current));
 }
 
+export function unmarkIdDeleted(id: string): void {
+  const current = getDeletedIds();
+  if (current.has(id)) {
+    current.delete(id);
+    saveToStorage(STORAGE_KEYS.deletedIds, Array.from(current));
+  }
+}
+
 export function mergeRemoteWithLocal<T extends { id: string }>(
   remoteItems: T[],
   localItems: T[],
