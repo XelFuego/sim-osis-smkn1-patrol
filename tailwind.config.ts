@@ -9,25 +9,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        osis: {
-          50: "#fbf8ee",
-          100: "#f5eed8",
-          200: "#e9dab0",
-          300: "#d9c17f",
-          400: "#c8ad62",
-          500: "#bda55a",
-          600: "#9c8238",
-          700: "#7a6328",
-          800: "#5e4b1f",
-          900: "#473818",
-          gold: "#ffcb06",
-          crimson: "#ed1753",
-          maroon: "#6d333a",
-          charcoal: "#231f20",
+        brand: {
+          50: "#eff6ff",
+          100: "#dbeafe",
+          200: "#bfdbfe",
+          500: "#3b82f6",
+          600: "#2563eb",
+          700: "#1d4ed8",
+          900: "#1e3a8a",
         },
       },
     },
   },
   plugins: [],
 };
+
 export default config;

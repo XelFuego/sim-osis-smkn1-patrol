@@ -1,1087 +1,477 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ShieldCheck,
-  Users,
   Calendar,
-  MessageSquarePlus,
-  UserPlus,
-  Award,
-  ArrowRight,
-  CheckCircle2,
-  AlertCircle,
-  Sparkles,
-  Building2,
-  Search,
-  Send,
-  Database,
-  Mail,
-  MapPin,
+  ChevronRight,
+  ImageIcon,
+  LayoutDashboard,
   Newspaper,
-  BookOpen,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  User,
+  Users,
   X,
-  Lock,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { BlogPost, PengurusItem, ProkerItem } from "@/types/database";
+import { getSupabaseClient } from "@/lib/supabase";
 import {
-  SCHOOL_INFO,
-  SEKBID_LIST,
-  INITIAL_PERIODS,
-  INITIAL_MEMBERS,
-  INITIAL_PROKERS,
-  INITIAL_ASPIRATIONS,
-  INITIAL_CERTIFICATES,
-  INITIAL_BLOG_POSTS,
-  Period,
-  Member,
-  Proker,
-  Aspiration,
-  Certificate,
-  BlogPost,
-} from "@/lib/mock-data";
+  DEFAULT_BLOG_POSTS,
+  DEFAULT_PENGURUS,
+  DEFAULT_PROKER,
+} from "@/lib/defaultData";
+import OsisLogo from "@/components/OsisLogo";
+
+const LOCAL_BLOG_KEY = "sim_osis_blog_posts_v22";
 
 export default function HomePage() {
-  const [activePeriod, setActivePeriod] = useState<Period>(INITIAL_PERIODS[0]);
-  const [members, setMembers] = useState<Member[]>(INITIAL_MEMBERS);
-  const [prokers, setProkers] = useState<Proker[]>(INITIAL_PROKERS);
-  const [aspirations, setAspirations] =
-    useState<Aspiration[]>(INITIAL_ASPIRATIONS);
-  const [certificates, setCertificates] =
-    useState<Certificate[]>(INITIAL_CERTIFICATES);
-  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(INITIAL_BLOG_POSTS);
-  const [readingPost, setReadingPost] = useState<BlogPost | null>(null);
-
-  const [selectedSekbid, setSelectedSekbid] = useState<string>("Semua");
-  const [activePortalTab, setActivePortalTab] = useState<
-    "aspirasi" | "oprec" | "sertifikat"
-  >("aspirasi");
-
-  // Form Aspirasi
-  const [aspName, setAspName] = useState("");
-  const [aspClass, setAspClass] = useState("");
-  const [aspCategory, setAspCategory] = useState("Fasilitas Sekolah");
-  const [aspMessage, setAspMessage] = useState("");
-  const [aspLoading, setAspLoading] = useState(false);
-  const [aspSuccess, setAspSuccess] = useState("");
-
-  // Form Oprec
-  const [oprecName, setOprecName] = useState("");
-  const [oprecNis, setOprecNis] = useState("");
-  const [oprecClass, setOprecClass] = useState("");
-  const [oprecWa, setOprecWa] = useState("");
-  const [oprecChoice1, setOprecChoice1] = useState(SEKBID_LIST[1]);
-  const [oprecChoice2, setOprecChoice2] = useState(SEKBID_LIST[4]);
-  const [oprecMotivation, setOprecMotivation] = useState("");
-  const [oprecLoading, setOprecLoading] = useState(false);
-  const [oprecSuccess, setOprecSuccess] = useState("");
-
-  // Form Cek E-Sertifikat
-  const [certQuery, setCertQuery] = useState("CERT-OSIS-2026-001");
-  const [foundCert, setFoundCert] = useState<Certificate | null>(null);
-  const [certSearched, setCertSearched] = useState(false);
-  const [certLoading, setCertLoading] = useState(false);
+  const [posts, setPosts] = useState<BlogPost[]>(DEFAULT_BLOG_POSTS);
+  const [prokerList] = useState<ProkerItem[]>(DEFAULT_PROKER);
+  const [pengurusList] = useState<PengurusItem[]>(DEFAULT_PENGURUS);
+  const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [activePost, setActivePost] = useState<BlogPost | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    async function loadPublicData() {
-      if (!isSupabaseConfigured || !supabase) return;
+    let isMounted = true;
 
-      const [resPeriods, resMembers, resProkers, resAsp, resCerts, resBlogs] =
-        await Promise.all([
-          supabase
-            .from("periods")
-            .select("*")
-            .eq("is_active", true)
-            .limit(1),
-          supabase.from("members").select("*").eq("status", "Aktif"),
-          supabase
-            .from("prokers")
-            .select("*")
-            .order("target_date", { ascending: true }),
-          supabase
-            .from("aspirations")
-            .select("*")
-            .order("created_at", { ascending: false })
-            .limit(6),
-          supabase.from("certificates").select("*"),
-          supabase
+    async function loadPosts() {
+      try {
+        const savedLocal = localStorage.getItem(LOCAL_BLOG_KEY);
+        if (savedLocal) {
+          const parsed: BlogPost[] = JSON.parse(savedLocal);
+          if (Array.isArray(parsed) && parsed.length > 0 && isMounted) {
+            setPosts(parsed);
+          }
+        }
+
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const { data, error } = await supabase
             .from("blog_posts")
             .select("*")
             .eq("is_published", true)
-            .order("published_date", { ascending: false }),
-        ]);
+            .order("published_date", { ascending: false });
 
-      if (resPeriods.data && resPeriods.data.length > 0) {
-        const p = resPeriods.data[0] as Period;
-        setActivePeriod({
-          ...INITIAL_PERIODS[0],
-          ...p,
-          missions:
-            Array.isArray(p.missions) && p.missions.length > 0
-              ? p.missions
-              : INITIAL_PERIODS[0].missions,
-        });
-      }
-      if (resMembers.data && resMembers.data.length > 0) {
-        setMembers(resMembers.data as Member[]);
-      }
-      if (resProkers.data && resProkers.data.length > 0) {
-        setProkers(resProkers.data as Proker[]);
-      }
-      if (resAsp.data && resAsp.data.length > 0) {
-        setAspirations(resAsp.data as Aspiration[]);
-      }
-      if (resCerts.data && resCerts.data.length > 0) {
-        setCertificates(resCerts.data as Certificate[]);
-      }
-      if (resBlogs.data && resBlogs.data.length > 0) {
-        setBlogPosts(resBlogs.data as BlogPost[]);
+          if (!error && data && data.length > 0 && isMounted) {
+            setPosts(data as BlogPost[]);
+            localStorage.setItem(LOCAL_BLOG_KEY, JSON.stringify(data));
+          }
+        }
+      } catch (err) {
+        console.error("Gagal memuat berita:", err);
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     }
 
-    loadPublicData();
+    loadPosts();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  const activeMembers = members.filter(
-    (m) =>
-      m.status === "Aktif" &&
-      (selectedSekbid === "Semua" || m.sekbid === selectedSekbid)
-  );
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(posts.map((p) => p.category)));
+    return ["Semua", ...unique];
+  }, [posts]);
 
-  const handleSendAspiration = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!aspMessage.trim()) return;
-    setAspLoading(true);
-    setAspSuccess("");
+  const filteredPosts = useMemo(() => {
+    return posts.filter((post) => {
+      const matchCat =
+        selectedCategory === "Semua" || post.category === selectedCategory;
+      const q = searchQuery.toLowerCase().trim();
+      const matchQuery =
+        !q ||
+        post.title.toLowerCase().includes(q) ||
+        post.excerpt.toLowerCase().includes(q) ||
+        post.author_name.toLowerCase().includes(q);
+      return matchCat && matchQuery;
+    });
+  }, [posts, selectedCategory, searchQuery]);
 
-    const payload = {
-      sender_name: aspName.trim() || "Anonim",
-      sender_class: aspClass.trim() || "-",
-      category: aspCategory,
-      message: aspMessage.trim(),
-      status: "Baru" as const,
-    };
-
-    if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from("aspirations")
-        .insert([payload])
-        .select()
-        .single();
-
-      if (!error && data) {
-        setAspirations((prev) => [data as Aspiration, ...prev]);
-      } else {
-        setAspirations((prev) => [
-          {
-            id: `local-${Date.now()}`,
-            ...payload,
-            created_at: new Date().toISOString().slice(0, 10),
-          },
-          ...prev,
-        ]);
-      }
-    } else {
-      setAspirations((prev) => [
-        {
-          id: `local-${Date.now()}`,
-          ...payload,
-          created_at: new Date().toISOString().slice(0, 10),
-        },
-        ...prev,
-      ]);
+  const formatTanggal = (dateStr: string) => {
+    try {
+      return new Date(dateStr).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+    } catch {
+      return dateStr;
     }
-
-    setAspName("");
-    setAspClass("");
-    setAspMessage("");
-    setAspLoading(false);
-    setAspSuccess("Aspirasi kamu berhasil terkirim ke pengurus OSIS!");
   };
-
-  const handleSendOprec = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!oprecName.trim() || !oprecNis.trim() || !oprecClass.trim()) return;
-    setOprecLoading(true);
-    setOprecSuccess("");
-
-    const payload = {
-      full_name: oprecName.trim(),
-      nis: oprecNis.trim(),
-      class_name: oprecClass.trim(),
-      whatsapp: oprecWa.trim(),
-      sekbid_choice_1: oprecChoice1,
-      sekbid_choice_2: oprecChoice2,
-      motivation: oprecMotivation.trim(),
-      status: "Seleksi Berkas",
-    };
-
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from("oprec_applications").insert([payload]);
-    }
-
-    setOprecName("");
-    setOprecNis("");
-    setOprecClass("");
-    setOprecWa("");
-    setOprecMotivation("");
-    setOprecLoading(false);
-    setOprecSuccess(
-      "Pendaftaran Oprec OSIS berhasil tercatat! Pantau info jadwal wawancara dari panitia."
-    );
-  };
-
-  const handleVerifyCert = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = certQuery.trim().toUpperCase();
-    if (!code) return;
-    setCertLoading(true);
-    setCertSearched(true);
-
-    if (isSupabaseConfigured && supabase) {
-      const { data } = await supabase
-        .from("certificates")
-        .select("*")
-        .ilike("cert_code", code)
-        .maybeSingle();
-
-      if (data) {
-        setFoundCert(data as Certificate);
-        setCertLoading(false);
-        return;
-      }
-    }
-
-    const localMatch = certificates.find(
-      (c) => c.cert_code.toUpperCase() === code
-    );
-    setFoundCert(localMatch || null);
-    setCertLoading(false);
-  };
-
-  const displayCabinet = activePeriod.cabinet_name || SCHOOL_INFO.cabinetName;
-  const displayPeriodName = activePeriod.name || SCHOOL_INFO.activePeriod;
-  const displayVision = activePeriod.vision || SCHOOL_INFO.vision;
-  const displayMissions =
-    activePeriod.missions && activePeriod.missions.length > 0
-      ? activePeriod.missions
-      : SCHOOL_INFO.missions;
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Top Info Bar */}
-      <div className="bg-[#231f20] text-[#f5eed8] text-xs py-2 px-4 border-b border-[#6d333a]/40">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1.5">
-          <span className="inline-flex items-center gap-1.5 text-center sm:text-left">
-            <MapPin className="w-3.5 h-3.5 text-[#ffcb06] shrink-0" />
-            <span className="line-clamp-1">{SCHOOL_INFO.address}</span>
-          </span>
-          <a
-            href={`mailto:${SCHOOL_INFO.email}`}
-            className="inline-flex items-center gap-1.5 text-[#ffcb06] hover:underline font-medium shrink-0"
-          >
-            <Mail className="w-3.5 h-3.5" />
-            {SCHOOL_INFO.email}
-          </a>
-        </div>
-      </div>
-
-      {/* Top Glass Navbar */}
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-white/90 border-b border-[#e9dab0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      {/* Navbar Liquid Glass + Logo OSIS (/logo-osis.png) */}
+      <header className="sticky top-0 z-40 liquid-glass border-b border-blue-100/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo-osis.png"
-              alt="Logo OSIS SMK Negeri 1 Patrol"
-              className="w-11 h-11 rounded-full object-contain shadow-sm border border-[#e9dab0] bg-white p-0.5"
-            />
+            <OsisLogo className="w-10 h-10" />
             <div>
-              <p className="font-bold text-[#231f20] leading-tight text-sm sm:text-base">
+              <span className="font-bold text-slate-900 tracking-tight block leading-tight">
                 SIM-OSIS SMKN 1 Patrol
-              </p>
-              <p className="text-xs text-[#7a6328] font-medium">
-                {displayCabinet} • {displayPeriodName}
-              </p>
+              </span>
+              <span className="text-xs text-blue-600 font-medium">
+                Portal Digital & Dokumentasi Kegiatan
+              </span>
             </div>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#5e4b1f]">
-            <a href="#profil" className="hover:text-[#9c8238] transition">
-              Profil & Visi
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            <a href="#berita" className="hover:text-blue-600 transition">
+              Berita Kegiatan
             </a>
-            <a href="#pengurus" className="hover:text-[#9c8238] transition">
-              Pengurus
-            </a>
-            <a href="#proker" className="hover:text-[#9c8238] transition">
+            <a href="#proker" className="hover:text-blue-600 transition">
               Program Kerja
             </a>
-            <a href="#blog" className="hover:text-[#9c8238] transition">
-              Blog & Berita
-            </a>
-            <a href="#layanan" className="hover:text-[#9c8238] transition">
-              Layanan Siswa
+            <a href="#pengurus" className="hover:text-blue-600 transition">
+              Struktur Inti
             </a>
           </nav>
 
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#9c8238] to-[#7a6328] hover:from-[#7a6328] hover:to-[#5e4b1f] text-white text-sm font-semibold shadow-sm transition"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/25 transition"
           >
-            <Lock className="w-3.5 h-3.5 text-[#ffcb06]" />
-            Login Pengurus
-            <ArrowRight className="w-4 h-4" />
+            <LayoutDashboard className="w-4 h-4" />
+            <span>Dashboard Pengurus</span>
           </Link>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#fbf8ee] via-white to-[#f5eed8]/70 pt-12 pb-20 border-b border-[#e9dab0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-8">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#f5eed8] border border-[#d9c17f] text-[#7a6328] text-xs font-semibold mb-6">
-                <Sparkles className="w-3.5 h-3.5 text-[#ed1753]" />
-                Portal Resmi Organisasi Siswa Intra Sekolah •{" "}
-                {SCHOOL_INFO.schoolName}
-              </div>
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#231f20] leading-tight">
-                Sistem Informasi Manajemen{" "}
-                <span className="text-[#9c8238]">OSIS SMK Negeri 1 Patrol</span>
-              </h1>
-              <p className="mt-4 text-base sm:text-lg text-[#5e4b1f] leading-relaxed">
-                Pusat transparansi program kerja, kesekretariatan digital,
-                keuangan kas organisasi, berita kegiatan, kotak aspirasi siswa,
-                pendaftaran pengurus baru, dan validasi e-sertifikat.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <a
-                  href="#layanan"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#9c8238] to-[#7a6328] hover:from-[#7a6328] hover:to-[#5e4b1f] text-white font-semibold text-sm shadow-sm transition"
-                >
-                  <MessageSquarePlus className="w-4 h-4 text-[#ffcb06]" />
-                  Kirim Aspirasi / Daftar Oprec
-                </a>
-                <a
-                  href="#blog"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white hover:bg-[#fbf8ee] text-[#473818] border border-[#d9c17f] font-semibold text-sm transition"
-                >
-                  <Newspaper className="w-4 h-4 text-[#ed1753]" />
-                  Baca Berita & Blog OSIS
-                </a>
-              </div>
-            </div>
+      <section className="relative overflow-hidden pt-12 pb-16 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto">
+          <div className="liquid-glass rounded-3xl p-8 sm:p-12 relative overflow-hidden">
+            <div className="absolute -top-24 -right-24 w-72 h-72 bg-blue-400/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-indigo-400/20 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="lg:col-span-4 flex justify-center">
-              <div className="relative p-6 rounded-3xl bg-white/90 border border-[#e9dab0] shadow-lg flex flex-col items-center text-center max-w-xs w-full">
-                <div className="w-36 h-36 rounded-full p-1.5 bg-gradient-to-tr from-[#bda55a] via-[#ffcb06] to-[#6d333a] shadow-md">
-                  <img
-                    src="/logo-osis.png"
-                    alt="Lambang OSIS SMK Negeri 1 Patrol"
-                    className="w-full h-full rounded-full object-contain bg-white"
-                  />
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+              <div className="max-w-3xl">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold mb-5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Sistem Informasi Manajemen OSIS • Versi 2.2</span>
                 </div>
-                <span className="mt-4 px-3 py-1 rounded-full bg-[#f5eed8] text-[#7a6328] text-xs font-bold">
-                  {displayCabinet}
+                <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                  Wadah Aspirasi, Kreativitas, dan{" "}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">
+                    Liputan Kegiatan Siswa
+                  </span>
+                </h1>
+                <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed">
+                  Ikuti perkembangan program kerja, dokumentasi foto kegiatan, dan
+                  pengumuman resmi OSIS SMK Negeri 1 Patrol secara transparan dan
+                  real-time.
+                </p>
+
+                <div className="mt-7 flex flex-wrap gap-3">
+                  <a
+                    href="#berita"
+                    className="px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-600/20 transition inline-flex items-center gap-2"
+                  >
+                    <Newspaper className="w-4 h-4" />
+                    <span>Jelajahi Berita Kegiatan</span>
+                  </a>
+                  <Link
+                    href="/dashboard"
+                    className="px-5 py-3 rounded-2xl bg-white hover:bg-blue-50 text-slate-800 border border-slate-200 font-semibold text-sm transition inline-flex items-center gap-2"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-blue-600" />
+                    <span>Tulis Artikel / Upload Foto</span>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Emblem Logo Besar di Hero Section */}
+              <div className="hidden lg:flex flex-col items-center justify-center p-6 rounded-3xl bg-white/60 border border-white shadow-inner">
+                <OsisLogo className="w-32 h-32 p-2.5" />
+                <span className="mt-3 text-xs font-bold text-slate-700 tracking-wide uppercase">
+                  OSIS SMKN 1 Patrol
                 </span>
-                <p className="mt-2 text-xs text-[#5e4b1f] font-medium">
-                  Periode Kepengurusan {displayPeriodName}
-                </p>
               </div>
             </div>
           </div>
-
-          {/* Quick Stats */}
-          <div className="mt-12 grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-5 rounded-2xl bg-white border border-[#e9dab0] shadow-sm">
-              <p className="text-xs font-medium text-[#7a6328]">Periode Aktif</p>
-              <p className="mt-1 text-xl font-bold text-[#231f20]">
-                {displayPeriodName}
-              </p>
-              <p className="text-xs text-[#9c8238] font-semibold mt-0.5">
-                {displayCabinet}
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl bg-white border border-[#e9dab0] shadow-sm">
-              <p className="text-xs font-medium text-[#7a6328]">Pengurus Aktif</p>
-              <p className="mt-1 text-xl font-bold text-[#231f20]">
-                {members.filter((m) => m.status === "Aktif").length} Pengurus
-              </p>
-              <p className="text-xs text-slate-500 mt-0.5">BPH & Sekbid 1–10</p>
-            </div>
-            <div className="p-5 rounded-2xl bg-white border border-[#e9dab0] shadow-sm">
-              <p className="text-xs font-medium text-[#7a6328]">Program Kerja</p>
-              <p className="mt-1 text-xl font-bold text-[#231f20]">
-                {prokers.length} Agenda
-              </p>
-              <p className="text-xs text-emerald-700 font-medium mt-0.5">
-                Terpantau transparan
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl bg-white border border-[#e9dab0] shadow-sm">
-              <p className="text-xs font-medium text-[#7a6328]">
-                Artikel & Berita
-              </p>
-              <p className="mt-1 text-xl font-bold text-[#231f20]">
-                {blogPosts.length} Publikasi
-              </p>
-              <p className="text-xs text-[#ed1753] font-medium mt-0.5">
-                Informasi resmi OSIS
-              </p>
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* Visi & Misi */}
-      <section
-        id="profil"
-        className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
-      >
-        <div className="grid lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5 p-7 rounded-3xl bg-gradient-to-br from-[#8f7832] via-[#7a6328] to-[#473818] text-white shadow-md border border-[#bda55a]/40">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider bg-white/15 text-[#ffcb06] px-3 py-1 rounded-full mb-4">
-              <Building2 className="w-3.5 h-3.5" />
-              Visi Kepengurusan
-            </div>
-            <h2 className="text-2xl font-bold mb-3">{displayCabinet}</h2>
-            <p className="text-[#fbf8ee] leading-relaxed text-sm sm:text-base">
-              &ldquo;{displayVision}&rdquo;
-            </p>
-          </div>
-
-          <div className="lg:col-span-7 p-7 rounded-3xl bg-white border border-[#e9dab0] shadow-sm">
-            <h3 className="text-lg font-bold text-[#231f20] mb-4">
-              Misi Utama OSIS {SCHOOL_INFO.schoolName}
-            </h3>
-            <div className="grid sm:grid-cols-2 gap-4">
-              {displayMissions.map((mission, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-2xl bg-[#fbf8ee] border border-[#e9dab0] flex gap-3"
-                >
-                  <span className="w-7 h-7 rounded-xl bg-[#9c8238] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                    {idx + 1}
-                  </span>
-                  <p className="text-sm text-[#473818] leading-relaxed">
-                    {mission}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Struktur Pengurus */}
-      <section
-        id="pengurus"
-        className="py-14 bg-white border-y border-[#e9dab0]"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      {/* Section Berita & Dokumentasi Foto Kegiatan */}
+      <section id="berita" className="py-10 px-4 sm:px-6 flex-1">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="text-2xl font-bold text-[#231f20] flex items-center gap-2">
-                <Users className="w-6 h-6 text-[#9c8238]" />
-                Struktur Pengurus Aktif
+              <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                Dokumentasi & Jurnal
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+                Berita & Liputan Kegiatan OSIS
               </h2>
-              <p className="text-sm text-[#5e4b1f] mt-1">
-                Susunan BPH dan Koordinator Seksi Bidang periode{" "}
-                {displayPeriodName}.
-              </p>
             </div>
-            <select
-              value={selectedSekbid}
-              onChange={(e) => setSelectedSekbid(e.target.value)}
-              className="px-4 py-2.5 rounded-xl border border-[#d9c17f] bg-[#fbf8ee] text-sm font-medium text-[#473818] focus:outline-none focus:ring-2 focus:ring-[#bda55a]"
-            >
-              <option value="Semua">Semua Bidang (BPH & Sekbid)</option>
-              {SEKBID_LIST.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {activeMembers.map((member) => (
-              <div
-                key={member.id}
-                className="p-5 rounded-2xl border border-[#e9dab0] bg-[#fbf8ee]/70 hover:bg-white hover:shadow-sm transition"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block px-2.5 py-0.5 rounded-lg bg-[#f5eed8] border border-[#d9c17f] text-[#7a6328] text-xs font-semibold">
-                      {member.role}
-                    </span>
-                    <h3 className="mt-2 font-bold text-[#231f20] text-base">
-                      {member.name}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Kelas {member.class_name}
-                    </p>
-                  </div>
-                </div>
-                <p className="mt-3 pt-3 border-t border-[#e9dab0] text-xs text-[#5e4b1f]">
-                  {member.sekbid}
-                </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari judul atau penulis..."
+                  className="pl-9 pr-4 py-2 rounded-xl bg-white/80 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-60"
+                />
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Program Kerja Publik */}
-      <section
-        id="proker"
-        className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
-      >
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-[#231f20] flex items-center gap-2">
-            <Calendar className="w-6 h-6 text-[#9c8238]" />
-            Agenda & Program Kerja OSIS
-          </h2>
-          <p className="text-sm text-[#5e4b1f] mt-1">
-            Daftar kegiatan siswa yang telah terlaksana, sedang berjalan, dan
-            direncanakan.
-          </p>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-5">
-          {prokers.map((proker) => (
-            <div
-              key={proker.id}
-              className="p-6 rounded-2xl bg-white border border-[#e9dab0] shadow-sm flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-xs font-medium text-slate-500">
-                    Target: {proker.target_date}
-                  </span>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                      proker.status === "Selesai"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : proker.status === "Berjalan"
-                        ? "bg-[#ffcb06]/30 text-[#5e4b1f]"
-                        : "bg-[#f5eed8] text-[#7a6328]"
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+                      selectedCategory === cat
+                        ? "bg-blue-600 text-white shadow-sm"
+                        : "bg-white/80 text-slate-600 hover:bg-blue-50 border border-slate-200"
                     }`}
                   >
-                    {proker.status}
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-[#231f20]">
-                  {proker.title}
-                </h3>
-                <p className="text-xs font-semibold text-[#9c8238] mt-1">
-                  {proker.sekbid}
-                </p>
-                <p className="text-sm text-slate-600 mt-3 leading-relaxed">
-                  {proker.description}
-                </p>
+                    {cat}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
 
-      {/* Blog & Berita Kegiatan OSIS */}
-      <section
-        id="blog"
-        className="py-16 bg-white border-y border-[#e9dab0]"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-              <h2 className="text-2xl font-bold text-[#231f20] flex items-center gap-2">
-                <Newspaper className="w-6 h-6 text-[#ed1753]" />
-                Blog & Berita Kegiatan OSIS
-              </h2>
-              <p className="text-sm text-[#5e4b1f] mt-1">
-                Liputan kegiatan, pengumuman resmi, dan artikel karya pengurus
-                OSIS {SCHOOL_INFO.schoolName}.
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="liquid-glass rounded-3xl overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-video bg-slate-200" />
+                  <div className="p-6 space-y-3">
+                    <div className="h-4 bg-slate-200 rounded w-1/3" />
+                    <div className="h-6 bg-slate-200 rounded w-4/5" />
+                    <div className="h-16 bg-slate-200 rounded w-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredPosts.length === 0 ? (
+            <div className="liquid-glass rounded-3xl p-12 text-center">
+              <Newspaper className="w-12 h-12 text-blue-400 mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-slate-800">
+                Belum ada berita yang cocok
+              </h3>
+              <p className="text-sm text-slate-500 mt-1">
+                Coba ubah kata kunci pencarian atau pilih kategori lain.
               </p>
             </div>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            {blogPosts.map((post) => (
-              <article
-                key={post.id}
-                className="rounded-2xl bg-[#fbf8ee]/60 border border-[#e9dab0] p-6 flex flex-col justify-between hover:bg-white hover:shadow-md transition"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs mb-3">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#6d333a] text-white font-semibold">
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredPosts.map((post) => (
+                <article
+                  key={post.id}
+                  onClick={() => setActivePost(post)}
+                  className="group cursor-pointer liquid-glass rounded-3xl overflow-hidden flex flex-col hover:-translate-y-1 transition-all duration-300"
+                >
+                  <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700">
+                    {post.image_url ? (
+                      <img
+                        src={post.image_url}
+                        alt={post.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-white/90 p-4 text-center">
+                        <ImageIcon className="w-9 h-9 mb-1.5 opacity-80" />
+                        <span className="text-xs font-medium tracking-wide uppercase">
+                          Dokumentasi OSIS SMKN 1 Patrol
+                        </span>
+                      </div>
+                    )}
+                    <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/90 text-blue-700 backdrop-blur-md shadow-sm">
                       {post.category}
                     </span>
-                    <span className="text-slate-500">{post.published_date}</span>
                   </div>
-                  <h3 className="text-base font-bold text-[#231f20] leading-snug">
-                    {post.title}
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-3 leading-relaxed line-clamp-3">
-                    {post.excerpt}
-                  </p>
-                </div>
 
-                <div className="mt-5 pt-4 border-t border-[#e9dab0] flex items-center justify-between">
-                  <div className="text-xs">
-                    <p className="font-semibold text-[#473818]">
-                      {post.author_name}
+                  <div className="p-6 flex-1 flex flex-col">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 mb-2.5">
+                      <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                      <span>{formatTanggal(post.published_date)}</span>
+                    </div>
+
+                    <h3 className="text-lg font-bold text-slate-900 group-hover:text-blue-600 transition line-clamp-2 leading-snug">
+                      {post.title}
+                    </h3>
+
+                    <p className="mt-2.5 text-sm text-slate-600 line-clamp-3 leading-relaxed flex-1">
+                      {post.excerpt}
                     </p>
-                    <p className="text-slate-500">{post.author_role}</p>
+
+                    <div className="mt-5 pt-4 border-t border-slate-200/70 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">
+                          {post.author_name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="leading-tight">
+                          <p className="text-xs font-semibold text-slate-800">
+                            {post.author_name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {post.author_role}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:translate-x-0.5 transition">
+                        Baca <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => setReadingPost(post)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#9c8238] hover:text-[#6d333a]"
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Section Program Kerja & Pengurus Inti */}
+      <section id="proker" className="py-12 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2">
+            <h2 className="text-xl font-bold text-slate-900 mb-4">
+              Agenda & Program Kerja Unggulan
+            </h2>
+            <div className="space-y-3">
+              {prokerList.map((item) => (
+                <div
+                  key={item.id}
+                  className="liquid-glass rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <span className="text-xs font-semibold text-blue-600">
+                      {item.sekbid}
+                    </span>
+                    <h3 className="font-bold text-slate-900 mt-0.5">
+                      {item.nama_kegiatan}
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      {item.deskripsi}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-semibold self-start sm:self-center whitespace-nowrap ${
+                      item.status === "Selesai"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : item.status === "Berjalan"
+                        ? "bg-amber-100 text-amber-700"
+                        : "bg-blue-100 text-blue-700"
+                    }`}
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    Baca
-                  </button>
+                    {item.status}
+                  </span>
                 </div>
-              </article>
-            ))}
+              ))}
+            </div>
+          </div>
+
+          <div id="pengurus">
+            <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <Users className="w-5 h-5 text-blue-600" />
+              <span>Jajaran Inti & Pembina</span>
+            </h2>
+            <div className="liquid-glass rounded-2xl p-5 space-y-4">
+              {pengurusList.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center gap-3 pb-3 last:pb-0 border-b last:border-b-0 border-slate-200/70"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-700 flex items-center justify-center font-bold text-sm">
+                    {p.nama_lengkap.charAt(0)}
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">
+                      {p.nama_lengkap}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {p.jabatan} • {p.kelas}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Modal Baca Artikel Blog */}
-      {readingPost && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 border border-[#d9c17f] shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <span className="px-3 py-1 rounded-full bg-[#6d333a] text-white text-xs font-semibold">
-                  {readingPost.category}
-                </span>
-                <h2 className="text-xl sm:text-2xl font-bold text-[#231f20] mt-3">
-                  {readingPost.title}
-                </h2>
-                <p className="text-xs text-[#7a6328] mt-1">
-                  Ditulis oleh <strong>{readingPost.author_name}</strong> (
-                  {readingPost.author_role}) • {readingPost.published_date}
-                </p>
+      {/* Modal Detail Artikel + Foto Penuh */}
+      {activePost && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setActivePost(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {activePost.image_url && (
+              <div className="relative bg-slate-950">
+                <img
+                  src={activePost.image_url}
+                  alt={activePost.title}
+                  className="w-full max-h-[420px] object-contain mx-auto"
+                />
+                {activePost.image_caption && (
+                  <p className="px-6 py-2.5 bg-slate-900/90 text-slate-200 text-xs italic border-t border-white/10">
+                    📷 {activePost.image_caption}
+                  </p>
+                )}
               </div>
-              <button
-                onClick={() => setReadingPost(null)}
-                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="mt-6 space-y-4 text-sm text-slate-700 leading-relaxed whitespace-pre-line border-t border-[#e9dab0] pt-5">
-              {readingPost.content}
+            )}
+
+            <div className="p-6 sm:p-8">
+              <div className="flex items-center justify-between gap-4 mb-4">
+                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
+                  {activePost.category}
+                </span>
+                <button
+                  onClick={() => setActivePost(null)}
+                  className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
+                  aria-label="Tutup"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <h2 className="text-2xl font-extrabold text-slate-900 leading-snug">
+                {activePost.title}
+              </h2>
+
+              <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-500 pb-5 border-b border-slate-200">
+                <span className="inline-flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-blue-600" />
+                  <strong>{activePost.author_name}</strong> ({activePost.author_role})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                  {formatTanggal(activePost.published_date)}
+                </span>
+              </div>
+
+              <div className="mt-5 space-y-4 text-slate-700 text-sm sm:text-base leading-relaxed whitespace-pre-line">
+                {activePost.content}
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Layanan Siswa: Aspirasi, Oprec, E-Sertifikat */}
-      <section id="layanan" className="py-16 bg-[#231f20] text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#ffcb06]">
-              Layanan Digital Siswa & Publik
-            </h2>
-            <p className="text-[#f5eed8]/80 text-sm mt-2">
-              Sampaikan aspirasi untuk sekolah, daftar menjadi bagian dari
-              pengurus OSIS, atau cek keaslian e-sertifikat kegiatan.
-            </p>
-          </div>
-
-          {/* Switcher Tabs */}
-          <div className="flex flex-wrap justify-center gap-2 mb-8">
-            <button
-              onClick={() => setActivePortalTab("aspirasi")}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition ${
-                activePortalTab === "aspirasi"
-                  ? "bg-[#bda55a] text-[#231f20]"
-                  : "bg-white/10 text-[#f5eed8] hover:bg-white/20"
-              }`}
-            >
-              <MessageSquarePlus className="w-4 h-4" />
-              Kotak Aspirasi
-            </button>
-            <button
-              onClick={() => setActivePortalTab("oprec")}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition ${
-                activePortalTab === "oprec"
-                  ? "bg-[#bda55a] text-[#231f20]"
-                  : "bg-white/10 text-[#f5eed8] hover:bg-white/20"
-              }`}
-            >
-              <UserPlus className="w-4 h-4" />
-              Pendaftaran Oprec OSIS
-            </button>
-            <button
-              onClick={() => setActivePortalTab("sertifikat")}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition ${
-                activePortalTab === "sertifikat"
-                  ? "bg-[#bda55a] text-[#231f20]"
-                  : "bg-white/10 text-[#f5eed8] hover:bg-white/20"
-              }`}
-            >
-              <Award className="w-4 h-4" />
-              Cek E-Sertifikat
-            </button>
-          </div>
-
-          {/* Tab 1: Aspirasi */}
-          {activePortalTab === "aspirasi" && (
-            <div className="grid lg:grid-cols-12 gap-8">
-              <form
-                onSubmit={handleSendAspiration}
-                className="lg:col-span-6 p-6 sm:p-8 rounded-3xl bg-white/5 border border-[#bda55a]/30 space-y-4"
-              >
-                <h3 className="text-lg font-bold text-[#ffcb06]">
-                  Kirim Aspirasi / Saran
-                </h3>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                      Nama (Kosongkan jika Anonim)
-                    </label>
-                    <input
-                      type="text"
-                      value={aspName}
-                      onChange={(e) => setAspName(e.target.value)}
-                      placeholder="Contoh: Anonim"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white focus:outline-none focus:border-[#ffcb06]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                      Kelas
-                    </label>
-                    <input
-                      type="text"
-                      value={aspClass}
-                      onChange={(e) => setAspClass(e.target.value)}
-                      placeholder="Contoh: XI TJKT 1"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white focus:outline-none focus:border-[#ffcb06]"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Kategori Aspirasi
-                  </label>
-                  <select
-                    value={aspCategory}
-                    onChange={(e) => setAspCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white focus:outline-none focus:border-[#ffcb06]"
-                  >
-                    <option>Fasilitas Sekolah</option>
-                    <option>Event & Lomba</option>
-                    <option>Ekstrakurikuler</option>
-                    <option>Kebersihan & Lingkungan</option>
-                    <option>Lainnya</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Isi Aspirasi *
-                  </label>
-                  <textarea
-                    required
-                    rows={4}
-                    value={aspMessage}
-                    onChange={(e) => setAspMessage(e.target.value)}
-                    placeholder="Tuliskan saran, masukan, atau ide kegiatan untuk sekolah..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white focus:outline-none focus:border-[#ffcb06]"
-                  />
-                </div>
-                {aspSuccess && (
-                  <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-xs flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    {aspSuccess}
-                  </div>
-                )}
-                <button
-                  type="submit"
-                  disabled={aspLoading}
-                  className="w-full py-3 rounded-xl bg-[#bda55a] hover:bg-[#c8ad62] text-[#231f20] font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
-                >
-                  <Send className="w-4 h-4" />
-                  {aspLoading ? "Mengirim..." : "Kirim Aspirasi Sekarang"}
-                </button>
-              </form>
-
-              <div className="lg:col-span-6 space-y-4">
-                <h3 className="text-lg font-bold text-[#ffcb06]">
-                  Aspirasi Terbaru
-                </h3>
-                {aspirations.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-5 rounded-2xl bg-white/5 border border-white/10"
-                  >
-                    <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-                      <span>
-                        {item.sender_name} ({item.sender_class || "-"}) •{" "}
-                        <strong className="text-[#ffcb06]">
-                          {item.category}
-                        </strong>
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#6d333a] text-white">
-                        {item.status}
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-100">{item.message}</p>
-                    {item.reply && (
-                      <div className="mt-3 p-3 rounded-xl bg-black/40 border-l-2 border-[#ffcb06] text-xs text-slate-200">
-                        <strong className="text-[#ffcb06]">
-                          Respon OSIS:{" "}
-                        </strong>
-                        {item.reply}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Tab 2: Oprec OSIS */}
-          {activePortalTab === "oprec" && (
-            <form
-              onSubmit={handleSendOprec}
-              className="max-w-3xl mx-auto p-6 sm:p-8 rounded-3xl bg-white/5 border border-[#bda55a]/30 space-y-4"
-            >
-              <h3 className="text-lg font-bold text-[#ffcb06]">
-                Formulir Open Recruitment Pengurus OSIS
-              </h3>
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Nama Lengkap *
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={oprecName}
-                    onChange={(e) => setOprecName(e.target.value)}
-                    placeholder="Nama sesuai absen"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    NIS *
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={oprecNis}
-                    onChange={(e) => setOprecNis(e.target.value)}
-                    placeholder="Nomor Induk Siswa"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Kelas & Jurusan *
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={oprecClass}
-                    onChange={(e) => setOprecClass(e.target.value)}
-                    placeholder="Contoh: X TJKT 1"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Nomor WhatsApp Aktif *
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={oprecWa}
-                    onChange={(e) => setOprecWa(e.target.value)}
-                    placeholder="08xxxxxxxxxx"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Pilihan Sekbid Utama *
-                  </label>
-                  <select
-                    value={oprecChoice1}
-                    onChange={(e) => setOprecChoice1(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                  >
-                    {SEKBID_LIST.slice(1).map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                    Pilihan Sekbid Cadangan
-                  </label>
-                  <select
-                    value={oprecChoice2}
-                    onChange={(e) => setOprecChoice2(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                  >
-                    {SEKBID_LIST.slice(1).map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#f5eed8]/80 mb-1">
-                  Motivasi Bergabung OSIS *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={oprecMotivation}
-                  onChange={(e) => setOprecMotivation(e.target.value)}
-                  placeholder="Ceritakan alasan dan kontribusi yang ingin kamu berikan..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white"
-                />
-              </div>
-
-              {oprecSuccess && (
-                <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-xs flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  {oprecSuccess}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={oprecLoading}
-                className="w-full py-3 rounded-xl bg-[#bda55a] hover:bg-[#c8ad62] text-[#231f20] font-bold text-sm transition disabled:opacity-50"
-              >
-                {oprecLoading ? "Mengirim Berkas..." : "Kirim Pendaftaran Oprec"}
-              </button>
-            </form>
-          )}
-
-          {/* Tab 3: Verifikasi E-Sertifikat */}
-          {activePortalTab === "sertifikat" && (
-            <div className="max-w-2xl mx-auto p-6 sm:p-8 rounded-3xl bg-white/5 border border-[#bda55a]/30">
-              <h3 className="text-lg font-bold text-[#ffcb06] mb-2">
-                Validasi Keaslian E-Sertifikat OSIS
-              </h3>
-              <p className="text-xs text-slate-300 mb-5">
-                Masukkan nomor kode yang tertera pada pojok sertifikat panitia
-                atau peserta kegiatan (contoh: CERT-OSIS-2026-001).
-              </p>
-
-              <form onSubmit={handleVerifyCert} className="flex gap-2">
-                <input
-                  type="text"
-                  value={certQuery}
-                  onChange={(e) => setCertQuery(e.target.value)}
-                  placeholder="CERT-OSIS-2026-001"
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-black/40 border border-[#bda55a]/40 text-sm text-white uppercase"
-                />
-                <button
-                  type="submit"
-                  disabled={certLoading}
-                  className="px-5 py-2.5 rounded-xl bg-[#bda55a] hover:bg-[#c8ad62] text-[#231f20] font-bold text-sm inline-flex items-center gap-2"
-                >
-                  <Search className="w-4 h-4" />
-                  Cek
-                </button>
-              </form>
-
-              {certSearched && (
-                <div className="mt-6">
-                  {foundCert ? (
-                    <div className="p-5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 flex items-center gap-4">
-                      <img
-                        src="/logo-osis.png"
-                        alt="Logo OSIS"
-                        className="w-14 h-14 rounded-full bg-white p-1 shrink-0"
-                      />
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                          <ShieldCheck className="w-5 h-5" />
-                          Sertifikat Terdaftar & Sah
-                        </div>
-                        <p className="text-base font-bold text-white">
-                          {foundCert.recipient_name}
-                        </p>
-                        <p className="text-xs text-slate-300">
-                          Peran: <strong>{foundCert.recipient_role}</strong>
-                        </p>
-                        <p className="text-xs text-slate-300">
-                          Kegiatan: <strong>{foundCert.event_name}</strong>
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Kode: {foundCert.cert_code} • Terbit:{" "}
-                          {foundCert.issued_date}
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 rounded-2xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      Kode sertifikat tidak ditemukan dalam arsip database OSIS.
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-
       {/* Footer */}
-      <footer className="mt-auto bg-white border-t border-[#e9dab0] py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 text-xs text-slate-600">
-          <div className="flex items-start sm:items-center gap-4">
-            <img
-              src="/logo-osis.png"
-              alt="Logo OSIS SMK Negeri 1 Patrol"
-              className="w-12 h-12 rounded-full border border-[#e9dab0] p-0.5 bg-white shrink-0"
-            />
-            <div className="space-y-1">
-              <p className="font-bold text-[#231f20] text-sm">
-                {SCHOOL_INFO.orgName}
-              </p>
-              <p className="text-slate-600">{SCHOOL_INFO.address}</p>
-              <p>
-                Email Resmi:{" "}
-                <a
-                  href={`mailto:${SCHOOL_INFO.email}`}
-                  className="font-semibold text-[#9c8238] hover:underline"
-                >
-                  {SCHOOL_INFO.email}
-                </a>
-              </p>
-            </div>
-          </div>
-
-          <div
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full font-semibold shrink-0 ${
-              isSupabaseConfigured
-                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                : "bg-amber-50 text-amber-700 border border-amber-200"
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            {isSupabaseConfigured ? "Database Terhubung" : "Mode Demo Aktif"}
-          </div>
-        </div>
+      <footer className="py-6 px-4 text-center text-xs text-slate-500 border-t border-slate-200/70 bg-white/50">
+        © {new Date().getFullYear()} OSIS SMK Negeri 1 Patrol • Dikembangkan untuk
+        Transparansi & Dokumentasi Kegiatan Siswa
       </footer>
     </div>
   );
