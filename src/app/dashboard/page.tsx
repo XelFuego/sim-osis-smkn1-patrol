@@ -315,98 +315,105 @@ export default function DashboardPage() {
 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
-  // Hydrate saved session and local persistent data on mount
+// Hydrate saved session (and offline data only if Supabase is not configured)
   useEffect(() => {
-    const deleted = getDeletedIds();
+    let savedAccounts = INITIAL_STAFF_ACCOUNTS;
 
-    const savedAccounts = loadFromStorage<StaffAccount[]>(
-      STORAGE_KEYS.staffAccounts,
-      INITIAL_STAFF_ACCOUNTS
-    )
-      .filter((a) => !deleted.has(a.id))
-      .map((a) => ({
-        ...a,
-        role: normalizeAccountRole(a.role),
-        is_active: a.is_active !== false,
-      }));
-    setStaffAccounts(savedAccounts);
+    if (!isSupabaseConfigured || !supabase) {
+      const deleted = getDeletedIds();
 
-    const savedPeriods = loadFromStorage<Period[]>(
-      STORAGE_KEYS.periods,
-      INITIAL_PERIODS
-    );
-    if (savedPeriods.length > 0) {
-      setPeriods(savedPeriods);
-      const act = savedPeriods.find((p) => p.is_active) || savedPeriods[0];
-      if (act) setSelectedPeriodId(act.id);
+      savedAccounts = loadFromStorage<StaffAccount[]>(
+        STORAGE_KEYS.staffAccounts,
+        INITIAL_STAFF_ACCOUNTS
+      )
+        .filter((a) => !deleted.has(a.id))
+        .map((a) => ({
+          ...a,
+          role: normalizeAccountRole(a.role),
+          is_active: a.is_active !== false,
+        }));
+      setStaffAccounts(savedAccounts);
+
+      const savedPeriods = loadFromStorage<Period[]>(
+        STORAGE_KEYS.periods,
+        INITIAL_PERIODS
+      );
+      if (savedPeriods.length > 0) {
+        setPeriods(savedPeriods);
+        const act = savedPeriods.find((p) => p.is_active) || savedPeriods[0];
+        if (act) setSelectedPeriodId(act.id);
+      }
+
+      setMembers(
+        loadFromStorage<Member[]>(STORAGE_KEYS.members, INITIAL_MEMBERS).filter(
+          (m) => !deleted.has(m.id)
+        )
+      );
+      setProkers(
+        loadFromStorage<Proker[]>(STORAGE_KEYS.prokers, INITIAL_PROKERS).filter(
+          (p) => !deleted.has(p.id)
+        )
+      );
+      setLetters(
+        loadFromStorage<Letter[]>(STORAGE_KEYS.letters, INITIAL_LETTERS).filter(
+          (l) => !deleted.has(l.id)
+        )
+      );
+      setTransactions(
+        loadFromStorage<Transaction[]>(
+          STORAGE_KEYS.transactions,
+          INITIAL_TRANSACTIONS
+        ).filter((t) => !deleted.has(t.id))
+      );
+      setAspirations(
+        loadFromStorage<Aspiration[]>(
+          STORAGE_KEYS.aspirations,
+          INITIAL_ASPIRATIONS
+        ).filter((a) => !deleted.has(a.id))
+      );
+      setOprecList(
+        loadFromStorage<OprecApplication[]>(
+          STORAGE_KEYS.oprec,
+          INITIAL_OPREC
+        ).filter((o) => !deleted.has(o.id))
+      );
+      setCertificates(
+        loadFromStorage<Certificate[]>(
+          STORAGE_KEYS.certificates,
+          INITIAL_CERTIFICATES
+        ).filter((c) => !deleted.has(c.id))
+      );
+      setVendors(
+        loadFromStorage<Vendor[]>(STORAGE_KEYS.vendors, INITIAL_VENDORS).filter(
+          (v) => !deleted.has(v.id)
+        )
+      );
+      setBlogPosts(
+        loadFromStorage<BlogPost[]>(
+          STORAGE_KEYS.blogPosts,
+          INITIAL_BLOG_POSTS
+        ).filter((b) => !deleted.has(b.id))
+      );
     }
-
-    setMembers(
-      loadFromStorage<Member[]>(STORAGE_KEYS.members, INITIAL_MEMBERS).filter(
-        (m) => !deleted.has(m.id)
-      )
-    );
-    setProkers(
-      loadFromStorage<Proker[]>(STORAGE_KEYS.prokers, INITIAL_PROKERS).filter(
-        (p) => !deleted.has(p.id)
-      )
-    );
-    setLetters(
-      loadFromStorage<Letter[]>(STORAGE_KEYS.letters, INITIAL_LETTERS).filter(
-        (l) => !deleted.has(l.id)
-      )
-    );
-    setTransactions(
-      loadFromStorage<Transaction[]>(
-        STORAGE_KEYS.transactions,
-        INITIAL_TRANSACTIONS
-      ).filter((t) => !deleted.has(t.id))
-    );
-    setAspirations(
-      loadFromStorage<Aspiration[]>(
-        STORAGE_KEYS.aspirations,
-        INITIAL_ASPIRATIONS
-      ).filter((a) => !deleted.has(a.id))
-    );
-    setOprecList(
-      loadFromStorage<OprecApplication[]>(
-        STORAGE_KEYS.oprec,
-        INITIAL_OPREC
-      ).filter((o) => !deleted.has(o.id))
-    );
-    setCertificates(
-      loadFromStorage<Certificate[]>(
-        STORAGE_KEYS.certificates,
-        INITIAL_CERTIFICATES
-      ).filter((c) => !deleted.has(c.id))
-    );
-    setVendors(
-      loadFromStorage<Vendor[]>(STORAGE_KEYS.vendors, INITIAL_VENDORS).filter(
-        (v) => !deleted.has(v.id)
-      )
-    );
-    setBlogPosts(
-      loadFromStorage<BlogPost[]>(
-        STORAGE_KEYS.blogPosts,
-        INITIAL_BLOG_POSTS
-      ).filter((b) => !deleted.has(b.id))
-    );
 
     try {
       const raw = localStorage.getItem(SESSION_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as StaffAccount;
         if (parsed && parsed.username && parsed.role) {
-          // Verify account still exists and is active
-          const latestAcc = savedAccounts.find(
-            (a) => a.username.toLowerCase() === parsed.username.toLowerCase()
-          );
-          if (latestAcc && latestAcc.is_active) {
-            const safeSession = { ...latestAcc };
-            delete safeSession.password;
-            setCurrentUser(safeSession);
-          } else if (!latestAcc && parsed.id) {
-            localStorage.removeItem(SESSION_STORAGE_KEY);
+          if (!isSupabaseConfigured || !supabase) {
+            const latestAcc = savedAccounts.find(
+              (a) => a.username.toLowerCase() === parsed.username.toLowerCase()
+            );
+            if (latestAcc && latestAcc.is_active) {
+              const safeSession = { ...latestAcc };
+              delete safeSession.password;
+              setCurrentUser(safeSession);
+            } else if (!latestAcc && parsed.id) {
+              localStorage.removeItem(SESSION_STORAGE_KEY);
+            } else {
+              setCurrentUser(parsed);
+            }
           } else {
             setCurrentUser(parsed);
           }
@@ -418,12 +425,12 @@ export default function DashboardPage() {
     setAuthChecked(true);
   }, []);
 
+  // Sync 100% live from Supabase + Realtime listener
   useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
+
     async function syncAllFromSupabase() {
-      if (!isSupabaseConfigured || !supabase) return;
-
-      const deleted = getDeletedIds();
-
       const [
         resAccounts,
         resPeriods,
@@ -437,64 +444,85 @@ export default function DashboardPage() {
         resVendors,
         resBlogs,
       ] = await Promise.all([
-        supabase
-          .from("staff_accounts")
-          .select("*"),
-        supabase
+        client.from("staff_accounts").select("*"),
+        client
           .from("periods")
           .select("*")
           .order("created_at", { ascending: false }),
-        supabase
+        client
           .from("members")
           .select("*")
           .order("created_at", { ascending: true }),
-        supabase
+        client
           .from("prokers")
           .select("*")
           .order("target_date", { ascending: true }),
-        supabase
+        client
           .from("letters")
           .select("*")
           .order("created_at", { ascending: false }),
-        supabase
+        client
           .from("transactions")
           .select("*")
           .order("date", { ascending: false }),
-        supabase
+        client
           .from("aspirations")
           .select("*")
           .order("created_at", { ascending: false }),
-        supabase
+        client
           .from("oprec_applications")
           .select("*")
           .order("created_at", { ascending: false }),
-        supabase
+        client
           .from("certificates")
           .select("*")
           .order("created_at", { ascending: false }),
-        supabase
+        client
           .from("vendors")
           .select("*")
           .order("created_at", { ascending: false }),
-        supabase
+        client
           .from("blog_posts")
           .select("*")
           .order("published_date", { ascending: false }),
       ]);
 
-      if (resAccounts.data && resAccounts.data.length > 0) {
-        const localAccs = loadFromStorage<StaffAccount[]>(
-          STORAGE_KEYS.staffAccounts,
-          INITIAL_STAFF_ACCOUNTS
-        );
-        const merged = mergeStaffAccounts(
-          resAccounts.data as StaffAccount[],
-          localAccs,
-          deleted
-        );
-        setStaffAccounts(merged);
-        saveToStorage(STORAGE_KEYS.staffAccounts, merged);
+      if (resAccounts.data) {
+        const mappedAccs = (resAccounts.data as StaffAccount[]).map((a) => ({
+          ...a,
+          role: normalizeAccountRole(a.role),
+          is_active: a.is_active !== false,
+        }));
+        setStaffAccounts(mappedAccs);
+        saveToStorage(STORAGE_KEYS.staffAccounts, mappedAccs);
+
+        try {
+          const rawSession = localStorage.getItem(SESSION_STORAGE_KEY);
+          if (rawSession) {
+            const parsedSession = JSON.parse(rawSession) as StaffAccount;
+            const matched = mappedAccs.find(
+              (a) =>
+                a.username.toLowerCase() ===
+                parsedSession.username.toLowerCase()
+            );
+            if (matched && matched.is_active) {
+              const safeSession = { ...matched };
+              delete safeSession.password;
+              setCurrentUser(safeSession);
+              localStorage.setItem(
+                SESSION_STORAGE_KEY,
+                JSON.stringify(safeSession)
+              );
+            } else if (mappedAccs.length > 0 && (!matched || !matched.is_active)) {
+              localStorage.removeItem(SESSION_STORAGE_KEY);
+              setCurrentUser(null);
+            }
+          }
+        } catch {
+          // ignore
+        }
       }
+
       if (resPeriods.data && resPeriods.data.length > 0) {
         const mapped = (resPeriods.data as Period[]).map((p, idx) => ({
           ...p,
@@ -505,138 +533,89 @@ export default function DashboardPage() {
         }));
         setPeriods(mapped);
         saveToStorage(STORAGE_KEYS.periods, mapped);
-        const active = mapped.find((p) => p.is_active) || mapped[0];
-        if (active) setSelectedPeriodId(active.id);
+        setSelectedPeriodId((prev) => {
+          if (mapped.some((p) => p.id === prev)) return prev;
+          const active = mapped.find((p) => p.is_active) || mapped[0];
+          return active ? active.id : prev;
+        });
       }
-      if (resMembers.data && resMembers.data.length > 0) {
-        const localM = loadFromStorage<Member[]>(
-          STORAGE_KEYS.members,
-          INITIAL_MEMBERS
-        );
-        const merged = mergeRemoteWithLocal(
-          resMembers.data as Member[],
-          localM,
-          deleted,
-          ["m-"]
-        );
-        setMembers(merged);
-        saveToStorage(STORAGE_KEYS.members, merged);
+
+      // Langsung pakai data Supabase apa adanya (termasuk jika kosong [])
+      if (resMembers.data) {
+        const list = resMembers.data as Member[];
+        setMembers(list);
+        saveToStorage(STORAGE_KEYS.members, list);
       }
-      if (resProkers.data && resProkers.data.length > 0) {
-        const localP = loadFromStorage<Proker[]>(
-          STORAGE_KEYS.prokers,
-          INITIAL_PROKERS
-        );
-        const merged = mergeRemoteWithLocal(
-          resProkers.data as Proker[],
-          localP,
-          deleted,
-          ["p-"]
-        );
-        setProkers(merged);
-        saveToStorage(STORAGE_KEYS.prokers, merged);
+      if (resProkers.data) {
+        const list = resProkers.data as Proker[];
+        setProkers(list);
+        saveToStorage(STORAGE_KEYS.prokers, list);
       }
-      if (resLetters.data && resLetters.data.length > 0) {
-        const localL = loadFromStorage<Letter[]>(
-          STORAGE_KEYS.letters,
-          INITIAL_LETTERS
-        );
-        const merged = mergeRemoteWithLocal(
-          resLetters.data as Letter[],
-          localL,
-          deleted,
-          ["l-"]
-        );
-        setLetters(merged);
-        saveToStorage(STORAGE_KEYS.letters, merged);
+      if (resLetters.data) {
+        const list = resLetters.data as Letter[];
+        setLetters(list);
+        saveToStorage(STORAGE_KEYS.letters, list);
       }
-      if (resTx.data && resTx.data.length > 0) {
-        const localT = loadFromStorage<Transaction[]>(
-          STORAGE_KEYS.transactions,
-          INITIAL_TRANSACTIONS
-        );
-        const merged = mergeRemoteWithLocal(
-          resTx.data as Transaction[],
-          localT,
-          deleted,
-          ["t-"]
-        );
-        setTransactions(merged);
-        saveToStorage(STORAGE_KEYS.transactions, merged);
+      if (resTx.data) {
+        const list = resTx.data as Transaction[];
+        setTransactions(list);
+        saveToStorage(STORAGE_KEYS.transactions, list);
       }
-      if (resAsp.data && resAsp.data.length > 0) {
-        const localA = loadFromStorage<Aspiration[]>(
-          STORAGE_KEYS.aspirations,
-          INITIAL_ASPIRATIONS
-        );
-        const merged = mergeRemoteWithLocal(
-          resAsp.data as Aspiration[],
-          localA,
-          deleted,
-          ["a-", "local-"]
-        );
-        setAspirations(merged);
-        saveToStorage(STORAGE_KEYS.aspirations, merged);
+      if (resAsp.data) {
+        const list = resAsp.data as Aspiration[];
+        setAspirations(list);
+        saveToStorage(STORAGE_KEYS.aspirations, list);
       }
-      if (resOprec.data && resOprec.data.length > 0) {
-        const localO = loadFromStorage<OprecApplication[]>(
-          STORAGE_KEYS.oprec,
-          INITIAL_OPREC
-        );
-        const merged = mergeRemoteWithLocal(
-          resOprec.data as OprecApplication[],
-          localO,
-          deleted,
-          ["o-"]
-        );
-        setOprecList(merged);
-        saveToStorage(STORAGE_KEYS.oprec, merged);
+      if (resOprec.data) {
+        const list = resOprec.data as OprecApplication[];
+        setOprecList(list);
+        saveToStorage(STORAGE_KEYS.oprec, list);
       }
-      if (resCerts.data && resCerts.data.length > 0) {
-        const localC = loadFromStorage<Certificate[]>(
-          STORAGE_KEYS.certificates,
-          INITIAL_CERTIFICATES
-        );
-        const merged = mergeRemoteWithLocal(
-          resCerts.data as Certificate[],
-          localC,
-          deleted,
-          ["c-"]
-        );
-        setCertificates(merged);
-        saveToStorage(STORAGE_KEYS.certificates, merged);
+      if (resCerts.data) {
+        const list = resCerts.data as Certificate[];
+        setCertificates(list);
+        saveToStorage(STORAGE_KEYS.certificates, list);
       }
-      if (resVendors.data && resVendors.data.length > 0) {
-        const localV = loadFromStorage<Vendor[]>(
-          STORAGE_KEYS.vendors,
-          INITIAL_VENDORS
-        );
-        const merged = mergeRemoteWithLocal(
-          resVendors.data as Vendor[],
-          localV,
-          deleted,
-          ["v-"]
-        );
-        setVendors(merged);
-        saveToStorage(STORAGE_KEYS.vendors, merged);
+      if (resVendors.data) {
+        const list = resVendors.data as Vendor[];
+        setVendors(list);
+        saveToStorage(STORAGE_KEYS.vendors, list);
       }
-      if (resBlogs.data && resBlogs.data.length > 0) {
-        const localB = loadFromStorage<BlogPost[]>(
-          STORAGE_KEYS.blogPosts,
-          INITIAL_BLOG_POSTS
-        );
-        const merged = mergeRemoteWithLocal(
-          resBlogs.data as BlogPost[],
-          localB,
-          deleted,
-          ["b-"]
-        );
-        setBlogPosts(merged);
-        saveToStorage(STORAGE_KEYS.blogPosts, merged);
+      if (resBlogs.data) {
+        const list = resBlogs.data as BlogPost[];
+        setBlogPosts(list);
+        saveToStorage(STORAGE_KEYS.blogPosts, list);
       }
     }
 
     syncAllFromSupabase();
+
+    // Dengar perubahan database secara live (INSERT / UPDATE / DELETE)
+    const channel = client
+      .channel("sim-osis-dashboard-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public" },
+        () => {
+          syncAllFromSupabase();
+        }
+      )
+      .subscribe();
+
+    // Sinkron ulang otomatis saat layar HP dibuka atau pindah tab
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        syncAllFromSupabase();
+      }
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      client.removeChannel(channel);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
   }, []);
 
   // Login Handler
