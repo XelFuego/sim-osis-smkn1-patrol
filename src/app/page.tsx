@@ -92,74 +92,73 @@ export default function HomePage() {
   const [certSearched, setCertSearched] = useState(false);
   const [certLoading, setCertLoading] = useState(false);
 
-  useEffect(() => {
-    // Hydrate from localStorage first so updates/deletions from dashboard persist
-    const deleted = getDeletedIds();
+useEffect(() => {
+    // 1. Jika Supabase BELUM dikonfigurasi (mode offline), baru pakai localStorage + data dummy awal
+    if (!isSupabaseConfigured || !supabase) {
+      const deleted = getDeletedIds();
 
-    const localPeriods = loadFromStorage<Period[]>(
-      STORAGE_KEYS.periods,
-      INITIAL_PERIODS
-    );
-    const activeLocalPeriod =
-      localPeriods.find((p) => p.is_active) || localPeriods[0];
-    if (activeLocalPeriod) {
-      setActivePeriod(activeLocalPeriod);
+      const localPeriods = loadFromStorage<Period[]>(
+        STORAGE_KEYS.periods,
+        INITIAL_PERIODS
+      );
+      const activeLocalPeriod =
+        localPeriods.find((p) => p.is_active) || localPeriods[0];
+      if (activeLocalPeriod) setActivePeriod(activeLocalPeriod);
+
+      setMembers(
+        loadFromStorage<Member[]>(STORAGE_KEYS.members, INITIAL_MEMBERS).filter(
+          (m) => !deleted.has(m.id)
+        )
+      );
+      setProkers(
+        loadFromStorage<Proker[]>(STORAGE_KEYS.prokers, INITIAL_PROKERS).filter(
+          (p) => !deleted.has(p.id)
+        )
+      );
+      setAspirations(
+        loadFromStorage<Aspiration[]>(
+          STORAGE_KEYS.aspirations,
+          INITIAL_ASPIRATIONS
+        ).filter((a) => !deleted.has(a.id))
+      );
+      setCertificates(
+        loadFromStorage<Certificate[]>(
+          STORAGE_KEYS.certificates,
+          INITIAL_CERTIFICATES
+        ).filter((c) => !deleted.has(c.id))
+      );
+      setBlogPosts(
+        loadFromStorage<BlogPost[]>(
+          STORAGE_KEYS.blogPosts,
+          INITIAL_BLOG_POSTS
+        ).filter((b) => !deleted.has(b.id))
+      );
+      return;
     }
 
-    const localMembers = loadFromStorage<Member[]>(
-      STORAGE_KEYS.members,
-      INITIAL_MEMBERS
-    ).filter((m) => !deleted.has(m.id));
-    setMembers(localMembers);
-
-    const localProkers = loadFromStorage<Proker[]>(
-      STORAGE_KEYS.prokers,
-      INITIAL_PROKERS
-    ).filter((p) => !deleted.has(p.id));
-    setProkers(localProkers);
-
-    const localAsp = loadFromStorage<Aspiration[]>(
-      STORAGE_KEYS.aspirations,
-      INITIAL_ASPIRATIONS
-    ).filter((a) => !deleted.has(a.id));
-    setAspirations(localAsp);
-
-    const localCerts = loadFromStorage<Certificate[]>(
-      STORAGE_KEYS.certificates,
-      INITIAL_CERTIFICATES
-    ).filter((c) => !deleted.has(c.id));
-    setCertificates(localCerts);
-
-    const localBlogs = loadFromStorage<BlogPost[]>(
-      STORAGE_KEYS.blogPosts,
-      INITIAL_BLOG_POSTS
-    ).filter((b) => !deleted.has(b.id));
-    setBlogPosts(localBlogs);
+    // 2. Jika Supabase AKTIF, jadikan Supabase 100% satu-satunya sumber data (tanpa fallback INITIAL_*)
+    const client = supabase;
 
     async function loadPublicData() {
-      if (!isSupabaseConfigured || !supabase) return;
-
-      const currentDeleted = getDeletedIds();
-
       const [resPeriods, resMembers, resProkers, resAsp, resCerts, resBlogs] =
         await Promise.all([
-          supabase
+          client
             .from("periods")
             .select("*")
             .eq("is_active", true)
             .limit(1),
-          supabase.from("members").select("*").eq("status", "Aktif"),
-          supabase
+          client.from("members").select("*").eq("status", "Aktif"),
+          client
             .from("prokers")
             .select("*")
             .order("target_date", { ascending: true }),
-          supabase
+          client
             .from("aspirations")
             .select("*")
             .order("created_at", { ascending: false })
             .limit(12),
-          supabase.from("certificates").select("*"),
-          supabase
+          client.from("certificates").select("*"),
+          client
             .from("blog_posts")
             .select("*")
             .eq("is_published", true)
@@ -177,68 +176,64 @@ export default function HomePage() {
               : INITIAL_PERIODS[0].missions,
         });
       }
-      if (resMembers.data && resMembers.data.length > 0) {
-        const merged = mergeRemoteWithLocal(
-          resMembers.data as Member[],
-          loadFromStorage<Member[]>(STORAGE_KEYS.members, INITIAL_MEMBERS),
-          currentDeleted,
-          ["m-"]
-        );
-        setMembers(merged);
-        saveToStorage(STORAGE_KEYS.members, merged);
+
+      // Tanpa syarat .length > 0: kalau di database kosong ([]), tampilan ikut kosong ([])
+      if (resMembers.data) {
+        const list = resMembers.data as Member[];
+        setMembers(list);
+        saveToStorage(STORAGE_KEYS.members, list);
       }
-      if (resProkers.data && resProkers.data.length > 0) {
-        const merged = mergeRemoteWithLocal(
-          resProkers.data as Proker[],
-          loadFromStorage<Proker[]>(STORAGE_KEYS.prokers, INITIAL_PROKERS),
-          currentDeleted,
-          ["p-"]
-        );
-        setProkers(merged);
-        saveToStorage(STORAGE_KEYS.prokers, merged);
+      if (resProkers.data) {
+        const list = resProkers.data as Proker[];
+        setProkers(list);
+        saveToStorage(STORAGE_KEYS.prokers, list);
       }
-      if (resAsp.data && resAsp.data.length > 0) {
-        const merged = mergeRemoteWithLocal(
-          resAsp.data as Aspiration[],
-          loadFromStorage<Aspiration[]>(
-            STORAGE_KEYS.aspirations,
-            INITIAL_ASPIRATIONS
-          ),
-          currentDeleted,
-          ["a-", "local-"]
-        );
-        setAspirations(merged);
-        saveToStorage(STORAGE_KEYS.aspirations, merged);
+      if (resAsp.data) {
+        const list = resAsp.data as Aspiration[];
+        setAspirations(list);
+        saveToStorage(STORAGE_KEYS.aspirations, list);
       }
-      if (resCerts.data && resCerts.data.length > 0) {
-        const merged = mergeRemoteWithLocal(
-          resCerts.data as Certificate[],
-          loadFromStorage<Certificate[]>(
-            STORAGE_KEYS.certificates,
-            INITIAL_CERTIFICATES
-          ),
-          currentDeleted,
-          ["c-"]
-        );
-        setCertificates(merged);
-        saveToStorage(STORAGE_KEYS.certificates, merged);
+      if (resCerts.data) {
+        const list = resCerts.data as Certificate[];
+        setCertificates(list);
+        saveToStorage(STORAGE_KEYS.certificates, list);
       }
-      if (resBlogs.data && resBlogs.data.length > 0) {
-        const merged = mergeRemoteWithLocal(
-          resBlogs.data as BlogPost[],
-          loadFromStorage<BlogPost[]>(
-            STORAGE_KEYS.blogPosts,
-            INITIAL_BLOG_POSTS
-          ),
-          currentDeleted,
-          ["b-"]
-        );
-        setBlogPosts(merged);
-        saveToStorage(STORAGE_KEYS.blogPosts, merged);
+      if (resBlogs.data) {
+        const list = resBlogs.data as BlogPost[];
+        setBlogPosts(list);
+        saveToStorage(STORAGE_KEYS.blogPosts, list);
       }
     }
 
+    // Tarik data pertama kali saat halaman dibuka
     loadPublicData();
+
+    // Dengar perubahan database secara live (INSERT / UPDATE / DELETE)
+    const channel = client
+      .channel("sim-osis-public-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public" },
+        () => {
+          loadPublicData();
+        }
+      )
+      .subscribe();
+
+    // Sinkron ulang otomatis saat layar HP dibuka atau pindah tab
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        loadPublicData();
+      }
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      client.removeChannel(channel);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
   }, []);
 
   const activeMembers = members.filter(
