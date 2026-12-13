@@ -7,7 +7,10 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "SIM-OSIS SMK Negeri 1 Patrol",
   description:
-    "Sistem Informasi Manajemen, Administrasi, dan Portal Aspirasi OSIS SMK Negeri 1 Patrol",
+    "Sistem Informasi Manajemen, Blog Kegiatan, Kesekretariatan, dan Portal Aspirasi OSIS SMK Negeri 1 Patrol",
+  icons: {
+    icon: "/logo-osis.png",
+  },
 };
 
 export default function RootLayout({
@@ -17,7 +20,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className="scroll-smooth">
-      <body className={`${inter.className} antialiased bg-slate-50 text-slate-900`}>
+      <body
+        className={`${inter.className} antialiased bg-[#fbf9f4] text-[#231f20]`}
+      >
         {children}
       </body>
     </html>
